@@ -1,19 +1,49 @@
 import datetime
+import os
 import streamlit as st
 from supabase import create_client
 
-st.set_page_config(page_title="ITV Nº 2 Ferrol FAS", page_icon="🚗", layout="centered")
+st.set_page_config(page_title="ITV Nº 2 Ferrol FAS", page_icon="⚓", layout="centered")
 
-# --- CONEXIÓN A LA BASE DE DATOS EN LA NUBE ---
+# --- ESTILO PROFESIONAL (FONDO NAVAL, TARJETA BLANCA Y OCULTAR MENÚS) ---
+st.markdown("""
+    <style>
+    /* Ocultar barra superior y pie de página de Streamlit */
+    #MainMenu {visibility: hidden;}
+    header {visibility: hidden;}
+    footer {visibility: hidden;}
+    
+    /* Fondo degradado azul marino institucional */
+    .stApp {
+        background: linear-gradient(135deg, #001f3f 0%, #003366 100%);
+    }
+    
+    /* Contenedor principal tipo tarjeta blanca */
+    .block-container {
+        background-color: #ffffff;
+        padding: 2.5rem 2rem;
+        border-radius: 15px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+        margin-top: 2rem;
+        margin-bottom: 2rem;
+    }
+    
+    /* Títulos en azul marino */
+    h1, h2, h3 {
+        color: #002147 !important;
+        text-align: center;
+    }
+    </style>
+""", unsafe_allow_html=True)
+
+# --- CONEXIÓN A SUPABASE ---
 URL_SUPABASE = st.secrets["SUPABASE_URL"]
 KEY_SUPABASE = st.secrets["SUPABASE_KEY"]
 supabase = create_client(URL_SUPABASE, KEY_SUPABASE)
 
-# --- CONTRASEÑAS (Se configuran en Streamlit Cloud para cambiarlas sin tocar código) ---
 CLAVE_ACTUAL = st.secrets["CLAVE_USUARIO"]
 CLAVE_ADMIN = st.secrets["CLAVE_ADMIN"]
 
-# --- LISTAS DE DATOS ---
 CUERPOS = [
     "Armada",
     "Ejército de Tierra",
@@ -24,7 +54,6 @@ CUERPOS = [
     "Ejército del Aire",
 ]
 
-# Generar tramos de 15 min de 09:00 a 13:45 (última cita acaba a las 14:00)
 TRAMOS = []
 hora_inicio = datetime.datetime(2000, 1, 1, 9, 0)
 hora_fin = datetime.datetime(2000, 1, 1, 14, 0)
@@ -32,15 +61,26 @@ while hora_inicio < hora_fin:
     TRAMOS.append(hora_inicio.strftime("%H:%M"))
     hora_inicio += datetime.timedelta(minutes=15)
 
+# --- FUNCIÓN PARA MOSTRAR CABECERA CON LOGO ---
+def mostrar_cabecera():
+    if os.path.exists("logo_armada.png"):
+        col1, col2, col3 = st.columns([1.3, 1, 1.3])
+        with col2:
+            st.image("logo_armada.png", use_container_width=True)
+    st.markdown("<p style='text-align: center; color: #555; font-weight: 600; margin-bottom: 0;'>MINISTERIO DE DEFENSA · ARMADA</p>", unsafe_allow_html=True)
+
 # --- CONTROL DE ACCESO ---
 if "autenticado" not in st.session_state:
     st.session_state.autenticado = False
     st.session_state.es_admin = False
 
 if not st.session_state.autenticado:
-    st.title("🔐 Acceso Estación ITV Nº 2 - Ferrol (FAS)")
+    mostrar_cabecera()
+    st.title("Estación ITV Nº 2 - Ferrol (FAS)")
+    st.markdown("<p style='text-align: center; color: #666;'>Sistema de Gestión de Cita Previa</p>", unsafe_allow_html=True)
+    
     clave = st.text_input("Introduce la contraseña facilitada:", type="password")
-    if st.button("Entrar"):
+    if st.button("Acceder al sistema", use_container_width=True, type="primary"):
         if clave == CLAVE_ACTUAL:
             st.session_state.autenticado = True
             st.rerun()
@@ -53,7 +93,8 @@ if not st.session_state.autenticado:
     st.stop()
 
 # --- APLICACIÓN PRINCIPAL ---
-st.title("📅 Cita Previa - ITV Nº 2 Ferrol (FAS)")
+mostrar_cabecera()
+st.title("Cita Previa - ITV Nº 2 Ferrol")
 
 fecha_sel = st.date_input(
     "Selecciona el día de la cita:",
@@ -61,18 +102,16 @@ fecha_sel = st.date_input(
     format="DD/MM/YYYY",
 )
 
-# Bloquear fines de semana (5 = Sábado, 6 = Domingo)
 if fecha_sel.weekday() >= 5:
     st.warning("⚠️ La estación permanece cerrada los fines de semana. Selecciona un día laborable.")
     st.stop()
 
 fecha_str = fecha_sel.strftime("%Y-%m-%d")
 
-# Consultar citas ocupadas en Supabase
 respuesta = supabase.table("citas").select("hora, cuerpo, matricula").eq("fecha", fecha_str).execute()
 ocupadas = {fila["hora"]: (fila["cuerpo"], fila["matricula"]) for fila in respuesta.data}
 
-st.subheader(f"Horarios disponibles para el {fecha_sel.strftime('%d/%m/%Y')}")
+st.subheader(f"Horarios disponibles — {fecha_sel.strftime('%d/%m/%Y')}")
 
 cols = st.columns(4)
 if "hora_seleccionada" not in st.session_state:
@@ -83,23 +122,22 @@ for i, tramo in enumerate(TRAMOS):
         if tramo in ocupadas:
             st.button(f"⛔ {tramo}", key=tramo, disabled=True, use_container_width=True)
         else:
-            if st.button(f"✅ {tramo}", key=tramo, use_container_width=True):
+            if st.button(f"🕒 {tramo}", key=tramo, use_container_width=True):
                 st.session_state.hora_seleccionada = tramo
 
 # --- FORMULARIO DE RESERVA ---
 if st.session_state.hora_seleccionada and st.session_state.hora_seleccionada not in ocupadas:
     st.divider()
-    st.subheader(f"Reservar cita a las {st.session_state.hora_seleccionada}")
+    st.subheader(f"Confirmar reserva a las {st.session_state.hora_seleccionada}")
     with st.form("form_reserva"):
         cuerpo = st.selectbox("Selecciona el Cuerpo:", CUERPOS)
-        matricula = st.text_input("Matrícula Oficial (ej. ET-12345, FN-1234):").upper().strip()
-        enviar = st.form_submit_button("Confirmar y Guardar Cita")
+        matricula = st.text_input("Matrícula Oficial (ej. FN-1234, ET-12345):").upper().strip()
+        enviar = st.form_submit_button("Guardar Cita", type="primary", use_container_width=True)
 
         if enviar:
             if not matricula:
                 st.error("Debes introducir la matrícula oficial.")
             else:
-                # Comprobar de nuevo justo antes de guardar por si otro usuario se adelantó
                 check = (
                     supabase.table("citas")
                     .select("id")
@@ -116,7 +154,7 @@ if st.session_state.hora_seleccionada and st.session_state.hora_seleccionada not
                         "cuerpo": cuerpo,
                         "matricula": matricula,
                     }).execute()
-                    st.success(f"✅ Cita guardada para {matricula} ({cuerpo}) a las {st.session_state.hora_seleccionada}.")
+                    st.success(f"✅ Cita confirmada para {matricula} ({cuerpo}) a las {st.session_state.hora_seleccionada}.")
                     st.session_state.hora_seleccionada = None
                     st.rerun()
 
